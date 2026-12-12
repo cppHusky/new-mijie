@@ -48,7 +48,7 @@
             class="form-control w-full max-w-xs flex flex-col m-auto mt-10 border border-error/60 rounded-box p-4">
             <h2 class="text-lg font-bold text-error mb-2">重置进度</h2>
             <p class="label-text">
-                重置进度会清空你的全部游戏数据（解锁、通关、得分、提交记录等），账号将会保留，且不可恢复。
+                重置进度会清空你的全部游戏数据（解锁、通关、得分、提交记录等），且不可恢复。
             </p>
             <button class="btn btn-error mt-3" :disabled="resetting" @click="resetProgress">
                 <span class="loading loading-dots loading-xs" v-if="resetting"></span>
