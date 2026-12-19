@@ -9,18 +9,22 @@ export interface ProblemStateRow {
 }
 
 export interface UserState {
+  username: string;
   gameProcess: GameProcess;
   /** pid → problem_state 行（无记录则不在 Map 中） */
   states: Map<string, ProblemStateRow>;
+  /** pid → 已入账的 score_id 集合（含 0 分与负分条件） */
+  achieved: Map<string, Set<string>>;
 }
 
 /** 加载玩家在全部题目上的状态，构建 GameProcess 快照 */
 export async function loadUserState(db: D1Database, username: string): Promise<UserState> {
-  const [user, rows] = await db.batch([
+  const [user, rows, awardedRows] = await db.batch([
     db.prepare('SELECT total_points, passed_count FROM users WHERE username = ?').bind(username),
     db
       .prepare('SELECT pid, unlocked_at, visited_at, passed_at, score FROM problem_state WHERE username = ?')
       .bind(username),
+    db.prepare('SELECT pid, score_id FROM score_events WHERE username = ?').bind(username),
   ]);
   const userRow = user.results[0] as { total_points: number; passed_count: number } | undefined;
   const passed = new Set<string>();
@@ -31,7 +35,14 @@ export async function loadUserState(db: D1Database, username: string): Promise<U
     if (r.passed_at != null) passed.add(r.pid);
     if (r.score !== 0) scores.set(r.pid, r.score);
   }
+  const achieved = new Map<string, Set<string>>();
+  for (const r of (awardedRows.results ?? []) as unknown as Array<{ pid: string; score_id: string }>) {
+    let ids = achieved.get(r.pid);
+    if (!ids) achieved.set(r.pid, (ids = new Set()));
+    ids.add(r.score_id);
+  }
   return {
+    username,
     gameProcess: {
       passed,
       scores,
@@ -39,17 +50,21 @@ export async function loadUserState(db: D1Database, username: string): Promise<U
       passedCount: userRow?.passed_count ?? 0,
     },
     states,
+    achieved,
   };
 }
 
 /** 解锁/可见性求值上下文（UnlockContext 与 GameProcess 字段名不同，做一次映射） */
 export function unlockContextOf(state: UserState, now: Date): UnlockContext {
   return {
+    username: state.username,
     passed: state.gameProcess.passed,
     problemScores: state.gameProcess.scores,
+    achieved: state.achieved,
     totalPoints: state.gameProcess.totalPoints,
     passedCount: state.gameProcess.passedCount,
     now,
+    hasAchieved: (pid, scoreId) => state.achieved.get(pid)?.has(scoreId) ?? false,
   };
 }
 

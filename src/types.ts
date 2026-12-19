@@ -52,11 +52,16 @@ export type Accessible =
 
 /** 解锁条件求值上下文：只读快照，禁止 DB 访问 */
 export interface UnlockContext {
+  readonly username: string;
   readonly passed: ReadonlySet<string>;
   readonly problemScores: ReadonlyMap<string, number>;
+  /** 已入账的得分条件：pid → score_id 集合（含 0 分与负分条件，以 score_events 为准） */
+  readonly achieved: ReadonlyMap<string, ReadonlySet<string>>;
   readonly totalPoints: number;
   readonly passedCount: number;
   readonly now: Date;
+  /** 函数糖：等价于 achieved.get(pid)?.has(scoreId) ?? false */
+  hasAchieved(pid: string, scoreId: string): boolean;
 }
 
 /**

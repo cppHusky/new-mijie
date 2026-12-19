@@ -283,11 +283,37 @@ export default createPlugin({
 如果你不希望使用默认生成的描述，那么你也可以自行编写 `desc`。你可以直接使用 `string` 类型的固定内容，或者使用返回 `string` 类型的函数 `(ctx: UnlockContext, nameOf) => string`。
 
 `UnlockContext` 包含一些在解锁条件中需要用到的背景信息，诸如：
-- 已解锁的题目集合 `passed: ReadonlySet<string>`；
+- 玩家用户名 `username: string`；
+- 已通过的题目集合 `passed: ReadonlySet<string>`；
 - 每道题目的分数 `problemScores: ReadonlyMap<string, number>`；
+- 已入账的得分条件 `achieved: ReadonlyMap<string, ReadonlySet<string>>`（以 `score_events` 为准，含 0 分与负分条件；`pid → score_id 集合`），可用 `hasAchieved(pid, scoreId): boolean` 便捷查询；
 - 玩家的总分 `totalPoints: number`；
 - 玩家通过题目的数量 `passedCount: number`；
 - 当前的时间 `now: Date`。
+
+例如，若要在达成 Calculate 的 `Calculate.robot` 得分条件后解锁本题：
+
+```ts
+    unlock:[
+        {
+            type:"custom",
+            desc:"完成 Calculate 的隐藏挑战",
+            when:(ctx)=>ctx.hasAchieved("Calculate","Calculate.robot"),
+        },
+    ],
+```
+
+也可以按用户名设置解锁条件：
+
+```ts
+    unlock:[
+        {
+            type:"custom",
+            desc:"仅限特定测试账号",
+            when:(ctx)=>ctx.username==="test",
+        },
+    ],
+```
 
 一例：[Shirt](./game/Shirt/index.ts)
 
