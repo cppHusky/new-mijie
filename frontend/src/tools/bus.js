@@ -12,6 +12,8 @@ function base64UrlDecode(str) {
 
 class User {
     constructor() {
+        this.passedCount = ref(0)
+        this.totalPoints = ref(0)
         this.update()
     }
     update() {

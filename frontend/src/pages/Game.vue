@@ -183,7 +183,7 @@ function retry() {
         answers.value = inputs.value.map(() => '')
     }
     cf_token = null
-    nextTick(resize)
+    if (inputs.value !== false) nextTick(resize)
 }
 function resize() {
     function resizeTextarea(el) {
@@ -199,7 +199,7 @@ function resize() {
     }
 }
 function onKeydown(e) {
-    if (gameState.value != 1) return;
+    if (gameState.value != 1 || inputs.value === false) return;
     if (e.key == 'Enter' && (e.ctrlKey || e.metaKey)) {
         e.preventDefault()
         submit({})
@@ -269,7 +269,12 @@ async function sleep(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-function notifyAwarded(awarded) {
+function applyProgress({ passed: didPass, awarded, reAchieved }) {
+    const newlyPassed = didPass && !passed.value
+    if (didPass) {
+        gameState.value = 2
+        passed.value = true
+    }
     for (const a of awarded || []) {
         notificationManager.add({
             message: `达成【${a.desc}】${a.points > 0 ? '+' : ''}${a.points} 分`,
@@ -278,11 +283,8 @@ function notifyAwarded(awarded) {
         })
         const s = scores.value.find(x => x.id === a.id)
         if (s) s.achieved = true
+        myScore.value += a.points
     }
-    if (awarded?.length) user.update()
-}
-
-function notifyReAchieved(reAchieved) {
     for (const a of reAchieved || []) {
         notificationManager.add({
             message: `再次达成【${a.desc}】`,
@@ -290,6 +292,7 @@ function notifyReAchieved(reAchieved) {
             time: 4000,
         })
     }
+    if (newlyPassed || awarded?.length) user.update()
 }
 
 async function setResult(res) {
@@ -301,12 +304,7 @@ async function setResult(res) {
     if (lastSubmit) await sleep(500 - new Date().getTime() + lastSubmit.getTime())
     else await sleep(100)
     records.value.unshift(res)
-    notifyAwarded(res.awarded)
-    notifyReAchieved(res.reAchieved)
-    if (res.passed) {
-        gameState.value = 2
-        passed.value = true
-    }
+    applyProgress(res)
     if (res.percent != undefined && res.percent != null) percent.value = res.percent
     if (res.content) problem.value = {
         pid: router.currentRoute.value.params.pid,
@@ -367,8 +365,7 @@ async function pluginApi(event, data, admin) {
             after_solve: result.after_solve
         })
     } else {
-        notifyAwarded(result.awarded)
-        notifyReAchieved(result.reAchieved)
+        applyProgress(result)
     }
     if (result.percent != undefined && result.percent != null) percent.value = result.percent
     return result.res
