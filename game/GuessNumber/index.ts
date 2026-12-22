@@ -1,7 +1,9 @@
-import createPlugin from '../../src/types';
-const resetTarget=(ctx)=>{
+import createPlugin, { type Context } from '../../src/types';
+const resetTarget=(ctx: Pick<Context, 'gameStorage'>)=>{
+	const target=1+Math.floor(98.9999*Math.random());
 	ctx.gameStorage.set("GuessNumber.time",0);
-	ctx.gameStorage.set("GuessNumber.target",1+Math.floor(98.9999*Math.random()));
+	ctx.gameStorage.set("GuessNumber.target",target);
+	return target;
 };
 export default createPlugin({
 	pid: 'GuessNumber',
@@ -27,10 +29,9 @@ export default createPlugin({
 		{ id: 'GuessNumber.inonce', desc: '只用 1 次就通过本关', points: 5 },
 	],
 	checker:async(ans,ctx)=>{
-		let inputTime=ctx.gameStorage.get<number>("GuessNumber.time");
-		let target=ctx.gameStorage.get<number>("GuessNumber.target");
+		const target=ctx.gameStorage.get<number>("GuessNumber.target") ?? resetTarget(ctx);
+		const inputTime=(ctx.gameStorage.get<number>("GuessNumber.time") ?? 0)+1;
 		const input=parseFloat(ans);
-		inputTime++;
 		ctx.gameStorage.set("GuessNumber.time",inputTime);
 		if(Math.abs(input-target)<1e-5){
 			ctx.msg(`对了，用时 ${inputTime} 回合`);

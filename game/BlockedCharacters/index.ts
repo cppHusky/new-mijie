@@ -16,7 +16,7 @@ Nothing beside remains. Round the decay
 Of that colossal wreck, boundless and bare
 The lone and level sands stretch far away.
 `;
-const blockCharacters=(str:string,blockIndex:Set<0|1|2|3>)=>{
+const blockCharacters=(str:string,blockIndex:ReadonlySet<number>)=>{
 	let res="";
 	let idx=0;
 	for(const char of str){
@@ -81,7 +81,7 @@ export default createPlugin({
 			const fire=ctx.gameProcess.passed.has("Fire");
 			const wind=ctx.gameProcess.passed.has("Wind");
 			const earth=ctx.gameProcess.passed.has("Earth");
-			const set=new Set();
+			const set=new Set<number>();
 			[water,fire,wind,earth].forEach((ele,idx)=>{
 				if(!ele)
 					set.add(idx);
