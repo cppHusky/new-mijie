@@ -18,15 +18,7 @@ export default createPlugin({
 			atLeast:60,
 		},
 	],
-	accessible:{
-		rules:[{
-			when:[{
-				type:"pass",
-				pid:"BlockedCharacters",
-			}],
-			then:"visible",
-		}],
-	},
+	accessible:({passed})=>passed.has("BlockedCharacters")?"visible":"hidden",
 	description:{
 		before_solve:{
 			content,
