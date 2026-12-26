@@ -269,6 +269,14 @@ async function sleep(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
 }
 
+function markAchieved({ id, desc }) {
+    const score = scores.value.find(s => s.id === id)
+    if (score) {
+        score.achieved = true
+        score.desc = desc
+    }
+}
+
 function applyProgress({ passed: didPass, awarded, reAchieved }) {
     const newlyPassed = didPass && !passed.value
     if (didPass) {
@@ -281,11 +289,11 @@ function applyProgress({ passed: didPass, awarded, reAchieved }) {
             type: a.points >= 0 ? 'success' : 'error',
             time: 4000,
         })
-        const s = scores.value.find(x => x.id === a.id)
-        if (s) s.achieved = true
+        markAchieved(a)
         myScore.value += a.points
     }
     for (const a of reAchieved || []) {
+        markAchieved(a)
         notificationManager.add({
             message: `再次达成【${a.desc}】`,
             type: 'info',

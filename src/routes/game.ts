@@ -157,12 +157,7 @@ app.get('/problem/:pid', async (c) => {
       .run();
   }
 
-  const awardedRows = await c.env.DB.prepare(
-    'SELECT score_id FROM score_events WHERE username = ? AND pid = ?'
-  )
-    .bind(username, pid)
-    .all<{ score_id: string }>();
-  const awardedSet = new Set((awardedRows.results ?? []).map((r) => r.score_id));
+  const awardedSet = await awardedIds(c.env.DB, username, pid);
   const isAdmin = c.get('admin') >= 1;
 
   return c.json({
@@ -172,12 +167,10 @@ app.get('/problem/:pid', async (c) => {
     admin: isAdmin ? plugin.description.admin : undefined,
     files: plugin.files,
     inputs: plugin.inputs,
-    scores: (plugin.scores ?? []).map((s) => ({
-      id: s.id,
-      desc: s.desc,
-      points: s.points,
-      achieved: awardedSet.has(s.id),
-    })),
+    scores: (plugin.scores ?? []).map(({ id, desc, points, secret }) => {
+      const achieved = awardedSet.has(id);
+      return { id, desc: secret && !achieved ? '???' : desc, points, achieved };
+    }),
     passed: state.gameProcess.passed.has(pid),
     myScore: state.gameProcess.scores.get(pid) ?? 0,
     percent:

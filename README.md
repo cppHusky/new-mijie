@@ -142,6 +142,8 @@ pnpm deploy
 
 有些题目会设置一系列得分条件。玩家在达成得分条件时，可以得到对应的**分数**。
 
+得分表中显示为 `???` 的描述，会在你首次达成该条件时揭晓。分值始终可见，单独通关不会揭晓其他条件的描述。
+
 请注意，得分和通关是互不相干的两件事。得分不意味着通关，通关也不意味着得到分数。
 
 不同的得分条件在题目中起到的作用各不相同：
@@ -632,6 +634,7 @@ async function get(){
 它定义了本题的各项得分条件及相关逻辑。`scores` 是一个 `ScoreCondition[]` 类型的数组，可以定义若干项得分条件。`ScoreCondition` 需要的信息包括：
 - `id: string` 本得分条件的 `id`，该 `id` 在所有题目范围内不可重复。
 - `desc: string` 本得分条件的描述，只能使用简单的字符串，不支持 Markdown。
+- `secret?: boolean` 设为 `true` 时，玩家在达成该得分条件前，都只能看到它的分值，却看不到描述。默认为 `false`。
 - `points: number` 本得分条件的分数，玩家在达成得分条件时就会得到相应的分数。这个分数也可以是负数。
 - `when?: (ans: any, ctx: Context, info: { passed: boolean }) => boolean | Promise<boolean>` 得分条件的逻辑实现；
 - `renotify?: boolean` 再次达到本得分条件时，是否为玩家发送通知，默认为 `false`。

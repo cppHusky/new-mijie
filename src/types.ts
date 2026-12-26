@@ -91,8 +91,10 @@ export type Unlock = true | UnlockCondition[];
 
 export type ScoreCondition = {
   id: string;
-  /** 任务清单展示文案（决策 3：全部可见，必填） */
+  /** 得分表中的描述，必填 */
   desc: string;
+  /** 达成前将描述显示为 ???，分值仍可见。默认 false */
+  secret?: boolean;
   /** 可为负 */
   points: number;
   /**

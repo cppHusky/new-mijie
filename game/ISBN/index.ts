@@ -20,6 +20,7 @@ export default createPlugin({
 		{
 			id:"ISBN.inputFullname",
 			desc:"不审题",
+			secret:true,
 			points:-5,
 			when:async(ans,_)=>ans.x.trim()==="长安十二时辰",
 			renotify:true,

@@ -154,7 +154,11 @@ export function validatePlugin(
       }
       ids.add(s.id);
       if (!s.desc) {
-        error(`scores[${s.id}] 缺少 desc（得分条件全部可见，desc 必填）`);
+        error(`scores[${s.id}] 缺少 desc`);
+        return null;
+      }
+      if (s.secret !== undefined && typeof s.secret !== 'boolean') {
+        error(`scores[${s.id}] 的 secret 必须是布尔值`);
         return null;
       }
       if (typeof s.points !== 'number' || !Number.isFinite(s.points)) {

@@ -22,7 +22,7 @@ puzzle-framework 是一个解谜游戏（Puzzle Hunt）框架，灵感与大部�
 |---|---|---|
 | 1 | 解锁模型 | 手动点击「解锁」+ 持久化 `unlocked_at`，不可逆；时间类条件因此成为"解锁窗口" |
 | 2 | 得分判定 | `ctx.award(id)` 原语 + 声明式 `scores[].when` 兜底评估；`score_events` 幂等（不可重复、不可撤销） |
-| 3 | 得分条件可见性 | 全部可见（任务清单），`scores[].desc` 必填 |
+| 3 | 得分条件可见性 | `scores[].desc` 必填，默认可见；`secret: true` 的描述在玩家达成该条件前显示为 `???`，分值始终可见 |
 | 4 | gameover | 机制全部删除（配置项、ejs 通关文本、页面、路由、users 字段） |
 | 5 | AI 能力 | 整体移除（Context 无 `ai`，不配置 Workers AI binding；glot/runCode 属代码执行，保留待定） |
 | 6 | pid 大小写 | 不强制转换，全链路大小写敏感；构建期对仅大小写不同的 pid 告警 |
@@ -411,7 +411,8 @@ type Context = {
 ## 9. 插件系统
 
 - `game/<folder>/index.ts` 默认导出 `createPlugin({...})`；`pnpm gen`（dev/test/deploy 自动触发）运行 `scripts/gen-manifest.mjs` 扫描 `game/`，生成 `src/plugins/manifest.generated.ts`（题目模块显式 import + `.md` 等文本资产内联为字符串表），wrangler 按普通模块打包。**新增/删除/重命名题目后无需手动操作**，但注意 wrangler dev 不会监听 `game/` 新目录，需重启 dev。
-- 配置面（最终）：`pid, name, label?, unlock(必填), accessible?(默认 'suspended'), description{before_solve, after_solve?, admin?}, scores?[{id, desc, points, when?, renotify?}], checker?/inputs?/server?, files?, captcha?, record?, showPercent?`。
+- 配置面（最终）：`pid, name, label?, unlock(必填), accessible?(默认 'suspended'), description{before_solve, after_solve?, admin?}, scores?[{id, desc, secret?, points, when?, renotify?}], checker?/inputs?/server?, files?, captcha?, record?, showPercent?`。
+- **得分描述可见性**：`secret: true` 时，题目详情接口按当前玩家的 `score_events` 判断是否返回真实描述，未达成时仅将 `desc` 替换为 `???`，保留 `id` 和 `points`。前端用 `awarded` / `reAchieved` 中的描述即时更新得分表。
 - **得分再次达成通知**：条件已入账后再次达成时默认静默（不重复计分）；仅当该条件 `renotify: true` 时，接口返回 `reAchieved`，前端弹「再次达成【…】」。`createAward` 与 `evalDeclarativeScores` 两处均以 `renotify === true` 为守卫。
 - 构建期校验：unlock 必填；pid 唯一（仅大小写不同告警）；label 缺失告警；`accessible==='lurking'` 搭配非 `true` 的 unlock 告警（无意义组合）；scores.id 题内唯一、desc 必填；unlock 引用的 pid 必须存在于注册表；unlock 条件的形状经 `validateConditionShape` 统一校验。
 - **`UnlockDesc`**：解锁条件的 `desc` 除静态字符串外，可给同步函数 `(ctx: UnlockContext, nameOf) => string`（动态展示进度，如 `` `总分达到 5 分（当前 ${ctx.totalPoints} 分）` ``）；函数抛错时回退自动生成文案（custom 兜底「（描述生成失败）」），不会打挂列表。
@@ -505,4 +506,4 @@ pnpm deploy              # gen + 前端构建 + wrangler deploy（首次需先�
 
 ## 15. 后备想法（未拍板，暂不实现）
 
-提交策略（次数限制/冷却/答案归一化）、生命周期 hooks（onPass/onUnlock）、多比赛并存、score 条件的 `secret` 逃门、每用户 DO 串行化计分。
+提交策略（次数限制/冷却/答案归一化）、生命周期 hooks（onPass/onUnlock）、多比赛并存、每用户 DO 串行化计分。
