@@ -76,7 +76,7 @@ function cooldown(c: C, op: Operation) {
 }
 
 /** 在访问权限检查后、任何业务写入和插件执行前调用。各 binding 独立，按账号跨题累计。 */
-export async function guard(c: C, op: Exclude<Operation, 'verify'>, captcha = true): Promise<Response | null> {
+export async function guard(c: C, op: Exclude<Operation, 'verify'>): Promise<Response | null> {
   const policy = mode(c.env);
   if (policy === 'off') return null;
   const key = c.get('username');
@@ -84,7 +84,7 @@ export async function guard(c: C, op: Exclude<Operation, 'verify'>, captcha = tr
     console.info({ protection: policy, op, reason: 'hard' });
     return policy === 'observe' ? null : cooldown(c, op);
   }
-  if (op === 'list' || op === 'file' || !captcha) return null;
+  if (op === 'list' || op === 'file') return null;
 
   const { TURNSTILE_SECRET: secret, TURNSTILE_KEY: sitekey } = c.env;
   // 允许只在 observe 下无密钥地采集软阈值命中情况。

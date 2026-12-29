@@ -734,16 +734,6 @@ async function get(){
     }],
 ```
 
-### `captcha`
-
-`captcha: boolean` 控制本题是否开启[单题验证](#人机验证与限流规则)，默认打开。
-
-一例：[GuessNumber](./game/GuessNumber/index.ts)
-
-```ts
-    captcha:true,
-```
-
 ### `record` 和 `showPercent`
 
 `record: boolean` 控制玩家能否查看自己的提交记录，默认打开。而管理员不受限制，总是可以看到玩家的提交记录。

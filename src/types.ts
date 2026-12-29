@@ -198,8 +198,6 @@ export type Plugin<T extends KeysType> = {
     : boolean;
   server?: (app: PluginServerApi) => any;
   files?: Array<{ filename: string; info?: string }>;
-  /** false 时本题详情、解锁、提交和交互免于 Turnstile 验证，仍受硬限流约束 */
-  captcha?: boolean;
   /** false 时对普通用户隐藏提交记录 */
   record?: boolean;
   /** false 时不显示通过率（默认显示） */

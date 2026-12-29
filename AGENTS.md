@@ -310,7 +310,6 @@ mijie/
 | `next` | `{pid, description?}[]` | 通过后解锁的题（流程图边 + 前置依赖来源） |
 | `first` | boolean | 「开始游戏」直接跳转此题 |
 | `gameover` | boolean | 通过后显示通关文本、置游戏状态为通关 |
-| `captcha` | boolean | `false` 时该题提交永不触发 Turnstile |
 | `record` | boolean | `false` 时对普通用户隐藏提交记录（管理员可见，admin≥2 可见计数） |
 | `showPercent` | boolean | `false` 时不显示通过率（默认显示） |
 | `manualScores` | boolean | 现场赛手动评分模式 |
@@ -411,7 +410,7 @@ type Context = {
 ## 9. 插件系统
 
 - `game/<folder>/index.ts` 默认导出 `createPlugin({...})`；`pnpm gen`（dev/test/deploy 自动触发）运行 `scripts/gen-manifest.mjs` 扫描 `game/`，生成 `src/plugins/manifest.generated.ts`（题目模块显式 import + `.md` 等文本资产内联为字符串表），wrangler 按普通模块打包。**新增/删除/重命名题目后无需手动操作**，但注意 wrangler dev 不会监听 `game/` 新目录，需重启 dev。
-- 配置面（最终）：`pid, name, label?, unlock(必填), accessible?(默认 'suspended'), description{before_solve, after_solve?, admin?}, scores?[{id, desc, secret?, points, when?, renotify?}], checker?/inputs?/server?, files?, captcha?, record?, showPercent?`。
+- 配置面（最终）：`pid, name, label?, unlock(必填), accessible?(默认 'suspended'), description{before_solve, after_solve?, admin?}, scores?[{id, desc, secret?, points, when?, renotify?}], checker?/inputs?/server?, files?, record?, showPercent?`。
 - **得分描述可见性**：`secret: true` 时，题目详情接口按当前玩家的 `score_events` 判断是否返回真实描述，未达成时仅将 `desc` 替换为 `???`，保留 `id` 和 `points`。前端用 `awarded` / `reAchieved` 中的描述即时更新得分表。
 - **得分再次达成通知**：条件已入账后再次达成时默认静默（不重复计分）；仅当该条件 `renotify: true` 时，接口返回 `reAchieved`，前端弹「再次达成【…】」。`createAward` 与 `evalDeclarativeScores` 两处均以 `renotify === true` 为守卫。
 - 构建期校验：unlock 必填；pid 唯一（仅大小写不同告警）；label 缺失告警；`accessible==='lurking'` 搭配非 `true` 的 unlock 告警（无意义组合）；scores.id 题内唯一、desc 必填；unlock 引用的 pid 必须存在于注册表；unlock 条件的形状经 `validateConditionShape` 统一校验。

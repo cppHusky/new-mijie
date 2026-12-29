@@ -116,7 +116,7 @@ app.post('/problems/:pid/unlock', async (c) => {
   if (!plugin) return problemNotFound(c, pid);
   const err = await gameWindowError(c.env, c.get('admin') >= 1);
   if (err) return c.text(err, 400);
-  const blocked = await guard(c, 'unlock', plugin.captcha);
+  const blocked = await guard(c, 'unlock');
   if (blocked) return blocked;
   const state = await loadUserState(c.env.DB, c.get('username'));
   if (plugin.unlock === true || state.states.get(pid)?.unlocked_at != null) {
@@ -148,7 +148,7 @@ app.get('/problem/:pid', async (c) => {
   const playable = await requirePlayable(c, pid);
   if (playable instanceof Response) return playable;
   const { plugin, state } = playable;
-  const blocked = await guard(c, 'detail', plugin.captcha);
+  const blocked = await guard(c, 'detail');
   if (blocked) return blocked;
   const username = c.get('username');
 
@@ -198,7 +198,7 @@ app.post('/problem/:pid', async (c) => {
   if (plugin.inputs === false || typeof plugin.checker !== 'function') {
     return c.text('该关卡不能提交答案', 400);
   }
-  const blocked = await guard(c, 'submit', plugin.captcha);
+  const blocked = await guard(c, 'submit');
   if (blocked) return blocked;
   const body = await c.req.json().catch(() => ({}) as any);
   const ans = body.ans;
@@ -269,7 +269,7 @@ app.post('/problem/:pid/server', async (c) => {
   const { plugin, state } = playable;
   const err = await gameWindowError(c.env, c.get('admin') >= 1);
   if (err) return c.text(err, 400);
-  const blocked = await guard(c, 'event', plugin.captcha);
+  const blocked = await guard(c, 'event');
   if (blocked) return blocked;
   const isAdminApi = c.get('admin') >= 1 && c.req.query('admin') === 'true';
   const body = await c.req.json().catch(() => ({}) as any);
