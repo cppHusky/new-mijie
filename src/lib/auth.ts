@@ -25,6 +25,7 @@ export const requireAuth = createMiddleware<{ Bindings: Env; Variables: Variable
     }
     c.set('username', payload.sub);
     c.set('admin', payload.admin);
+    c.set('sessionId', payload.jti);
     await next();
   }
 );

@@ -1,15 +1,15 @@
 import notificationManager from '@/tools/notification.js'
 import { user } from '@/tools/bus.js'
-import { useRouter } from 'vue-router'  
+import { fetchWithVerification } from '@/tools/verification'
+import router from '@/router'
 
 export function apiMethod(method, url, body) {
   const headers = {
     'Content-Type': 'application/json',
   }
-  const router = useRouter()
   if (localStorage.getItem('token')) headers['Authorization'] = 'Bearer ' + localStorage.getItem('token');
   return new Promise((resolve, reject) => {
-    fetch(url, {
+    fetchWithVerification(url, {
       method,
       headers,
       body: body ? JSON.stringify(body) : null

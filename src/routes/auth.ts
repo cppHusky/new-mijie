@@ -3,6 +3,7 @@ import type { Env, Variables } from '../env';
 import { hashPassword, verifyPassword } from '../lib/password';
 import { signToken } from '../lib/jwt';
 import { verifyTurnstile } from '../lib/turnstile';
+import { verifiedLogin, verifyGame } from '../lib/protection';
 import { getGameConfig, formatGameTime, isReviewMode, type GameConfig } from '../lib/config';
 
 const QQ_RE = /^[1-9]\d{4,10}$/;
@@ -13,9 +14,8 @@ export const authedRoutes = new Hono<{ Bindings: Env; Variables: Variables }>();
 publicRoutes.post('/register', async (c) => {
   const body = await c.req.json().catch(() => ({}) as any);
   const { username, password, qq, token } = body;
-  if (!(await verifyTurnstile(c.env.TURNSTILE_SECRET, token))) {
-    return c.text('验证失败', 401);
-  }
+  const failed = await verifyTurnstile(c, token, 'register');
+  if (failed) return failed;
   if (typeof username !== 'string' || typeof password !== 'string' || !username || !password) {
     return c.text('缺少用户名或密码', 400);
   }
@@ -46,9 +46,8 @@ publicRoutes.post('/register', async (c) => {
 publicRoutes.post('/login', async (c) => {
   const body = await c.req.json().catch(() => ({}) as any);
   const { username, password, token } = body;
-  if (!(await verifyTurnstile(c.env.TURNSTILE_SECRET, token))) {
-    return c.text('验证失败', 401);
-  }
+  const failed = await verifyTurnstile(c, token, 'login');
+  if (failed) return failed;
   if (typeof username !== 'string' || typeof password !== 'string' || !username || !password) {
     return c.text('缺少用户名或密码', 400);
   }
@@ -67,7 +66,10 @@ publicRoutes.post('/login', async (c) => {
   await c.env.DB.prepare('UPDATE users SET last_login_at = ? WHERE username = ?')
     .bind(Date.now(), user.username)
     .run();
-  const jwt = await signToken(c.env.JWT_SECRET, { sub: user.username, admin: user.admin });
+  const jti = crypto.randomUUID();
+  const jwt = await signToken(c.env.JWT_SECRET, { sub: user.username, admin: user.admin, jti });
+  c.set('sessionId', jti);
+  await verifiedLogin(c);
   return c.json({ message: '登录成功', token: jwt, username: user.username });
 });
 
@@ -94,6 +96,8 @@ publicRoutes.get('/game-config/:option', async (c) => {
   };
   return c.json({ [option]: config[option] ?? defaults[option] ?? null });
 });
+
+authedRoutes.post('/verify', verifyGame);
 
 authedRoutes.get('/me', async (c) => {
   const user = await c.env.DB.prepare(

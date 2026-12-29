@@ -5,6 +5,7 @@ import { normalizeRelPath } from '../plugins/registry';
 import { rawAssets, binaryAssets } from '../plugins/manifest.generated';
 import { requirePlayable } from '../lib/playable';
 import { gameWindowError } from '../lib/config';
+import { guard } from '../lib/protection';
 
 const app = new Hono<{ Bindings: Env; Variables: Variables }>();
 
@@ -68,6 +69,8 @@ app.get('/file/:pid/:path{.*}', async (c) => {
       checkAllowed({ include: desc.admin?.include, exclude: desc.admin?.exclude }, relPath)) ||
     (plugin.files ?? []).some((f) => f.filename === relPath);
   if (!allowed) return c.text('Access denied', 403);
+  const blocked = await guard(c, 'file');
+  if (blocked) return blocked;
 
   const key = `${plugin.folder}/${relPath}`;
   const ext = relPath.split('.').pop()?.toLowerCase() ?? '';

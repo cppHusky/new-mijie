@@ -21,7 +21,8 @@
             </template>
             <template v-if="gameState == 1 || !solved_description">
                 <div class="min-h-[100px] items-center justify-center flex flex-col">
-                    <Problem :description="problem" :key="problemKey"></Problem>
+                    <button v-if="loadFailed" class="btn btn-outline" @click="loadProblem">重新加载题目</button>
+                    <Problem v-else :description="problem" :key="problemKey"></Problem>
                 </div>
                 <FileList v-if="files.length" :files="files" @download="downloadFile" />
             </template>
@@ -63,7 +64,7 @@
         </div>
         <div class="mx-auto text-center flex flex-col items-center justify-center mb-20">
             <div class="card container">
-                <template v-if="gameState == 1">
+                <template v-if="problem && gameState == 1">
                     <template v-if="inputs !== false">
                         <textarea v-if="!inputs || !inputs.length" class="mt-5 textarea textarea-white"
                             style="border-color: hsl(var(--bc) / 0.2)" placeholder="输入答案" v-model="ans"
@@ -75,9 +76,6 @@
                                 ref="input_textareas"></textarea>
                         </template>
                     </template>
-                    <div class="flex flex-col mx-auto" v-if="show_turnstile">
-                        <div id="cfTurnstile" class="cf-turnstile mt-5" data-action="submit_problem"></div>
-                    </div>
                     <div class="grid gap-4 mt-5">
                         <button class="submit btn btn-outline group" v-if="inputs !== false" @click="submit"
                             :disabled="loading" style="border-color: hsl(var(--bc) / 0.2)">
@@ -149,7 +147,7 @@ import { user } from '@/tools/bus'
 import notificationManager from '@/tools/notification.js'
 import Problem from '@/components/Problem.vue'
 import FileList from '@/components/FileList.vue'
-import { getKeys } from '@/tools/keys'
+import { challenge } from '@/tools/verification'
 
 const Mdv = defineAsyncComponent(() => import('@/components/Mdv.vue'))
 const answers = ref([])
@@ -170,7 +168,7 @@ const inputs = ref(null)
 const input_textareas = useTemplateRef("input_textareas")
 const solved_description = ref(null)
 let lastSubmit = null
-const show_turnstile = ref(false)
+const loadFailed = ref(false)
 let initProblem = null
 const problemKey = ref(0)
 function retry() {
@@ -182,7 +180,6 @@ function retry() {
     if (inputs.value && inputs.value !== true) {
         answers.value = inputs.value.map(() => '')
     }
-    cf_token = null
     if (inputs.value !== false) nextTick(resize)
 }
 function resize() {
@@ -199,10 +196,10 @@ function resize() {
     }
 }
 function onKeydown(e) {
-    if (gameState.value != 1 || inputs.value === false) return;
+    if (challenge.value || !problem.value || gameState.value != 1 || inputs.value === false) return;
     if (e.key == 'Enter' && (e.ctrlKey || e.metaKey)) {
         e.preventDefault()
-        submit({})
+        submit()
     }
 }
 onMounted(() => {
@@ -211,7 +208,6 @@ onMounted(() => {
 onUnmounted(() => {
     window.removeEventListener('keydown', onKeydown)
 })
-let cf_token = null
 
 const state = computed(() => {
     if (!records.value.length) return 0;
@@ -222,26 +218,6 @@ const state = computed(() => {
 if (!user.login.value) {
     localStorage.setItem('afterLogin', router.currentRoute.value.fullPath)
     router.push('/login')
-}
-
-function toggle_turnstile(cb) {
-    if (show_turnstile.value) return;
-    show_turnstile.value = true;
-    loading.value = true;
-    nextTick(async () => {
-        turnstile.render('#cfTurnstile', {
-            sitekey: (await getKeys()).turnstile,
-            callback: (token) => {
-                cf_token = token;
-                loading.value = false;
-                setTimeout(() => {
-                    turnstile.remove();
-                    show_turnstile.value = false;
-                }, 2000);
-                cb({ token });
-            }
-        });
-    })
 }
 
 function down() {
@@ -304,10 +280,6 @@ function applyProgress({ passed: didPass, awarded, reAchieved }) {
 }
 
 async function setResult(res) {
-    if (res.turnstile) {
-        toggle_turnstile(submit)
-        return false;
-    }
     records.value = []
     if (lastSubmit) await sleep(500 - new Date().getTime() + lastSubmit.getTime())
     else await sleep(100)
@@ -325,13 +297,11 @@ async function setResult(res) {
     nextTick(() => {
         if (!checkIfResultInViewport()) showDown.value = true
     })
-    return true;
 }
 
-async function submit({ token }) {
+async function submit() {
     if (loading.value) return;
     loading.value = true
-    records.value = []
     lastSubmit = new Date()
     showDown.value = false
     try {
@@ -341,20 +311,17 @@ async function submit({ token }) {
                     inputs.value === true ?
                         ans.value :
                         Object.fromEntries(inputs.value.map((input, index) => [input.name, answers.value[index]]))
-                ) : ans.value,
-            token: token || cf_token
+                ) : ans.value
         })
-        if (!await setResult(res)) {
-            return;
-        }
-        loading.value = false
+        await setResult(res)
     } catch (err) {
         if (err.status == 401) {
             localStorage.setItem('afterLogin', router.currentRoute.value.fullPath)
             router.push('/login')
         }
-        loading.value = false
         console.error(err)
+    } finally {
+        loading.value = false
     }
 }
 
@@ -388,7 +355,8 @@ document.addEventListener('scroll', () => {
     if (checkIfResultInViewport()) showDown.value = false
     else if (records.value.length) showDown.value = true
 })
-; (async function () {
+async function loadProblem() {
+    loadFailed.value = false
     try {
         const res = await api('/api/problem/' + router.currentRoute.value.params.pid)
         title.value = res.name
@@ -411,10 +379,13 @@ document.addEventListener('scroll', () => {
             router.push('/login')
         } else if (err.status == 404) {
             router.replace('/404')
+        } else {
+            loadFailed.value = true
         }
         console.log("Error:", err)
     }
-})()
+}
+loadProblem()
 
 </script>
 

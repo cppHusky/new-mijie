@@ -117,11 +117,14 @@
   </div>
   <div class="h-[72px]"></div>
   <router-view :key="$route.fullPath"></router-view>
+  <VerificationDialog v-if="challenge" :challenge="challenge" />
   <NotificationContainer />
 </template>
 
 <script setup>
 import NotificationContainer from '@/components/NotificationContainer.vue'
+import VerificationDialog from '@/components/VerificationDialog.vue'
+import { challenge } from '@/tools/verification'
 import notificationManager from '@/tools/notification.js'
 import { user, noticeEventListener, rankEventListener } from '@/tools/bus'
 import { reviewMode, loadMode } from '@/tools/mode'

@@ -35,14 +35,18 @@
 		}
 	],
 	"ratelimits": [
-		{
-			"name": "RATE_LIMITER",
-			"namespace_id": "1001",
-			"simple": {
-				"limit": 10,
-				"period": 60
-			}
-		}
+		// 按账号、操作类型跨题计数；各 binding 使用独立的 namespace_id。
+		{ "name": "LIST_HARD",   "namespace_id": "1002", "simple": { "limit": 60,  "period": 60 } },
+		{ "name": "DETAIL_SOFT", "namespace_id": "1003", "simple": { "limit": 30,  "period": 60 } },
+		{ "name": "DETAIL_HARD", "namespace_id": "1004", "simple": { "limit": 60,  "period": 60 } },
+		{ "name": "UNLOCK_SOFT", "namespace_id": "1005", "simple": { "limit": 10,  "period": 60 } },
+		{ "name": "UNLOCK_HARD", "namespace_id": "1006", "simple": { "limit": 30,  "period": 60 } },
+		{ "name": "SUBMIT_SOFT", "namespace_id": "1001", "simple": { "limit": 10,  "period": 60 } },
+		{ "name": "SUBMIT_HARD", "namespace_id": "1007", "simple": { "limit": 30,  "period": 60 } },
+		{ "name": "EVENT_SOFT",  "namespace_id": "1008", "simple": { "limit": 120, "period": 60 } },
+		{ "name": "EVENT_HARD",  "namespace_id": "1009", "simple": { "limit": 60,  "period": 10 } },
+		{ "name": "FILE_HARD",   "namespace_id": "1010", "simple": { "limit": 120, "period": 10 } },
+		{ "name": "VERIFY_HARD", "namespace_id": "1011", "simple": { "limit": 10,  "period": 60 } }
 	],
 	"triggers": {
 		// 每日 UTC 04:00（北京时间 12:00）清理 180 天未登录的账号
@@ -51,6 +55,11 @@
 	"vars": {
 		"TIMEZONE": "Asia/Shanghai",
 		// 为 `true` 时启用回顾模式
-		"REVIEW_MODE": "true"
+		"REVIEW_MODE": "true",
+		// 比赛接口：off / observe（仅记录）/ enforce（执行）
+		"PROTECTION_MODE": "enforce",
+		// 单位：秒；回顾模式或间隔为 0 时关闭周期验证
+		"TURNSTILE_INTERVAL": "1800",
+		"TURNSTILE_GRACE_PERIOD": "60"
 	}
 }

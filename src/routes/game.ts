@@ -15,7 +15,7 @@ import { createAward, persistOutcome, type AwardedItem } from '../lib/pipeline';
 import { buildContext } from '../lib/context';
 import { problemNotFound, requirePlayable, getPercent } from '../lib/playable';
 import { publish } from '../lib/publish';
-import { verifyTurnstile } from '../lib/turnstile';
+import { guard } from '../lib/protection';
 import type { Context, ServerContext, UnlockCondition, UnlockContext } from '../types';
 
 const app = new Hono<{ Bindings: Env; Variables: Variables }>();
@@ -76,6 +76,8 @@ function maskedNameOf(
 app.get('/problems', async (c) => {
   const err = await gameWindowError(c.env, c.get('admin') >= 1);
   if (err) return c.text(err, 400);
+  const blocked = await guard(c, 'list');
+  if (blocked) return blocked;
   const state = await loadUserState(c.env.DB, c.get('username'));
   const now = new Date();
   const tz = tzOf(c.env);
@@ -114,6 +116,8 @@ app.post('/problems/:pid/unlock', async (c) => {
   if (!plugin) return problemNotFound(c, pid);
   const err = await gameWindowError(c.env, c.get('admin') >= 1);
   if (err) return c.text(err, 400);
+  const blocked = await guard(c, 'unlock', plugin.captcha);
+  if (blocked) return blocked;
   const state = await loadUserState(c.env.DB, c.get('username'));
   if (plugin.unlock === true || state.states.get(pid)?.unlocked_at != null) {
     return c.json({ unlocked: true, already: true });
@@ -144,6 +148,8 @@ app.get('/problem/:pid', async (c) => {
   const playable = await requirePlayable(c, pid);
   if (playable instanceof Response) return playable;
   const { plugin, state } = playable;
+  const blocked = await guard(c, 'detail', plugin.captcha);
+  if (blocked) return blocked;
   const username = c.get('username');
 
   // 标记访问（潜伏题由此转为可见；COALESCE 保证只写一次）
@@ -192,18 +198,11 @@ app.post('/problem/:pid', async (c) => {
   if (plugin.inputs === false || typeof plugin.checker !== 'function') {
     return c.text('该关卡不能提交答案', 400);
   }
+  const blocked = await guard(c, 'submit', plugin.captcha);
+  if (blocked) return blocked;
   const body = await c.req.json().catch(() => ({}) as any);
   const ans = body.ans;
   const username = c.get('username');
-
-  // 限流（Rate Limiting binding）：超限回退 Turnstile。
-  // captcha: false 豁免；未配置 TURNSTILE_SECRET 时限流整体停用（沿袭 mijie）。
-  if (c.env.TURNSTILE_SECRET && plugin.captcha !== false && c.env.RATE_LIMITER) {
-    const { success } = await c.env.RATE_LIMITER.limit({ key: username });
-    if (!success && !(await verifyTurnstile(c.env.TURNSTILE_SECRET, body.token))) {
-      return c.json({ passed: false, turnstile: true });
-    }
-  }
 
   const storage = await loadGameStorage(c.env.DB, username, pid);
   const alreadyAwarded = await awardedIds(c.env.DB, username, pid);
@@ -270,6 +269,8 @@ app.post('/problem/:pid/server', async (c) => {
   const { plugin, state } = playable;
   const err = await gameWindowError(c.env, c.get('admin') >= 1);
   if (err) return c.text(err, 400);
+  const blocked = await guard(c, 'event', plugin.captcha);
+  if (blocked) return blocked;
   const isAdminApi = c.get('admin') >= 1 && c.req.query('admin') === 'true';
   const body = await c.req.json().catch(() => ({}) as any);
   const { event, data } = body;
