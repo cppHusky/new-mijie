@@ -47,7 +47,6 @@ export default createPlugin({
 			when:async(ans,_)=>parseFloat(ans)==915,
 			renotify:true,
 	}],
-	captcha:true,
 	record:true,
 	checker:async(ans,_)=>parseFloat(ans)===9.15,
 	files:[{

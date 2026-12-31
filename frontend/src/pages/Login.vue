@@ -10,8 +10,8 @@
                 <span class="label-text">密码</span>
             </label>
             <input type="password" class="input input-bordered w-full max-w-xs" autocomplete="current-password" v-model="password"/>
-            <div id="cfTurnstile" class="cf-turnstile mt-5 ml-2" data-action="login" v-show="show_turnstile"></div>
-            <button class="btn btn-accent mt-8" @click="login" :disabled="username.length == 0 || password.length < 8 || loading || show_turnstile && token.length == 0">
+            <TurnstileWidget ref="widget" action="login" @token="token = $event" />
+            <button class="btn btn-accent mt-8" @click="login" :disabled="username.length == 0 || password.length < 8 || loading || token === null">
                 <span class="loading loading-dots loading-xs" v-if="loading"></span>
                 登录
             </button>
@@ -22,11 +22,11 @@
   
 <script setup>
 import TitleCard from '@/components/TitleCard.vue';
-import { nextTick, ref } from 'vue'
+import { ref } from 'vue'
 import { api } from '@/tools/api'
 import { user } from '@/tools/bus'
 import { useRouter } from 'vue-router'
-import { getKeys } from '@/tools/keys'
+import TurnstileWidget from '@/components/TurnstileWidget.vue'
 
 import notificationManager from '@/tools/notification.js'
 const router = useRouter()
@@ -38,22 +38,8 @@ if (user.login.value) {
     })
     router.replace(history.state?.back || '/')
 }
-const token = ref('')
-const show_turnstile = ref(false)
-
-;(async () => {
-    const key = await getKeys()
-    if (!key.turnstile) return;
-    show_turnstile.value = true
-    await loader.wait();
-    turnstile.remove();
-    turnstile.render('#cfTurnstile', {
-        sitekey: key.turnstile,
-        callback: (tk) => {
-            token.value = tk;
-        }
-    });
-})();
+const token = ref(null)
+const widget = ref(null)
 
 const username = ref('')
 const password = ref('')
@@ -76,7 +62,7 @@ async function login() {
         }
     } catch (err) {
         console.log(err)
-        turnstile.reset()
+        widget.value?.render()
     } finally {
         loading.value = false;
     }

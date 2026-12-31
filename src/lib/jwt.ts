@@ -1,8 +1,9 @@
-import { SignJWT, jwtVerify } from 'jose';
+import { SignJWT, base64url, jwtVerify } from 'jose';
 
 export interface TokenPayload {
   sub: string;
   admin: number;
+  jti: string;
 }
 
 const enc = (secret: string) => new TextEncoder().encode(secret);
@@ -10,6 +11,7 @@ const enc = (secret: string) => new TextEncoder().encode(secret);
 export async function signToken(secret: string, payload: TokenPayload): Promise<string> {
   return new SignJWT({ admin: payload.admin })
     .setSubject(payload.sub)
+    .setJti(payload.jti)
     .setIssuedAt()
     .setExpirationTime('7d')
     .setProtectedHeader({ alg: 'HS256' })
@@ -21,7 +23,9 @@ export async function verifyToken(secret: string, token: string): Promise<TokenP
   try {
     const { payload } = await jwtVerify(token, enc(secret));
     if (typeof payload.sub !== 'string') return null;
-    return { sub: payload.sub, admin: typeof payload.admin === 'number' ? payload.admin : 0 };
+    // 升级前签发的 JWT 没有 jti，沿用到过期，不向客户端或 Turnstile 发送凭证本身。
+    const jti = payload.jti ?? base64url.encode(new Uint8Array(await crypto.subtle.digest('SHA-256', enc(token))));
+    return { sub: payload.sub, admin: typeof payload.admin === 'number' ? payload.admin : 0, jti };
   } catch {
     return null;
   }

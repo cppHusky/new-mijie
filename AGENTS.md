@@ -50,7 +50,7 @@ puzzle-framework 是一个解谜游戏（Puzzle Hunt）框架，灵感与大部�
 
 ## 与 mijie 的刻意偏离（汇总）
 
-1. **JWT 不内嵌 gameprocess**：进度在 D1，token 仅含 `{sub, admin}`，用户摘要走 `GET /api/me`；
+1. **JWT 不内嵌 gameprocess**：进度在 D1，token 用 `{sub, admin}` 标识账号和角色，用 `jti` 区分登录会话，用户摘要走 `GET /api/me`；
 2. **插件无 `points` 字段**：玩家得分 = `score_events` 之和，"通关得分"用 scores 表达；
 3. **改密路由移入登录后**（mijie 在 JWT 校验前，行为等价但位置更合理）；
 4. AI / noPrize / gameover / 流程图（Graph 页与 `next`/`first` 配置）全部移除；
@@ -310,7 +310,6 @@ mijie/
 | `next` | `{pid, description?}[]` | 通过后解锁的题（流程图边 + 前置依赖来源） |
 | `first` | boolean | 「开始游戏」直接跳转此题 |
 | `gameover` | boolean | 通过后显示通关文本、置游戏状态为通关 |
-| `captcha` | boolean | `false` 时该题提交永不触发 Turnstile |
 | `record` | boolean | `false` 时对普通用户隐藏提交记录（管理员可见，admin≥2 可见计数） |
 | `showPercent` | boolean | `false` 时不显示通过率（默认显示） |
 | `manualScores` | boolean | 现场赛手动评分模式 |
@@ -382,9 +381,9 @@ type Context = {
 | users.gamestorage 内嵌 | D1 `game_storage` 表（请求开始时按 (user,pid) 预取为内存快照，`save()` 批量回写） | 已定 |
 | Ably | **Durable Objects + WebSocket**（`notice`/`rank` 频道） | 已定，P4 实施 |
 | 内存排行榜缓存 | D1 冗余字段（users.total_points/passed_count/last_progress_at）直查 | 已定 |
-| jsonwebtoken | **jose**（WebCrypto）；JWT 仅含 `{sub, admin}`，不再内嵌进度 | 已定 |
+| jsonwebtoken | **jose**（WebCrypto）；JWT 含 `{sub, admin, jti}`，不内嵌进度 | 已定 |
 | 明文密码 | **PBKDF2（WebCrypto）加盐哈希** | 已定 |
-| TaskManager 内存限流 | Workers **Rate Limiting binding**，超限回退 Turnstile | 已定。⚠️ binding 的 period 只支持 10/60s（取 10 次/60s，略严于 mijie 的 10 次/180s），且无法像 mijie 那样验证通过后清零计数 |
+| TaskManager 内存限流 | Workers **Rate Limiting bindings**，按账号和操作类型跨题计数；软阈值和周期验证用 Turnstile，硬阈值返回 429 | 各节点分别近似计数；验证通过仅豁免同类操作的软阈值，不清零。配置见 [README](./README.md#比赛接口限流与人机验证) |
 | Cloudflare AI / 智谱 | **移除**（决策 5） | 已定 |
 | glot.io | 保留（fetch 直连），`ctx.glot/runCode` 签名不变 | 待定，P4 前拍板 |
 | fs 扫描 `game/` 动态 import | **构建时代码生成清单**（`scripts/gen-manifest.mjs` 扫描 `game/`，生成显式 import 的 `src/plugins/manifest.generated.ts`） | 已定。⚠️ `import.meta.glob` 在 vitest(vite) 下可用但 **wrangler 的 esbuild 管线不支持**，故弃用 |
@@ -411,7 +410,7 @@ type Context = {
 ## 9. 插件系统
 
 - `game/<folder>/index.ts` 默认导出 `createPlugin({...})`；`pnpm gen`（dev/test/deploy 自动触发）运行 `scripts/gen-manifest.mjs` 扫描 `game/`，生成 `src/plugins/manifest.generated.ts`（题目模块显式 import + `.md` 等文本资产内联为字符串表），wrangler 按普通模块打包。**新增/删除/重命名题目后无需手动操作**，但注意 wrangler dev 不会监听 `game/` 新目录，需重启 dev。
-- 配置面（最终）：`pid, name, label?, unlock(必填), accessible?(默认 'suspended'), description{before_solve, after_solve?, admin?}, scores?[{id, desc, secret?, points, when?, renotify?}], checker?/inputs?/server?, files?, captcha?, record?, showPercent?`。
+- 配置面（最终）：`pid, name, label?, unlock(必填), accessible?(默认 'suspended'), description{before_solve, after_solve?, admin?}, scores?[{id, desc, secret?, points, when?, renotify?}], checker?/inputs?/server?, files?, record?, showPercent?`。
 - **得分描述可见性**：`secret: true` 时，题目详情接口按当前玩家的 `score_events` 判断是否返回真实描述，未达成时仅将 `desc` 替换为 `???`，保留 `id` 和 `points`。前端用 `awarded` / `reAchieved` 中的描述即时更新得分表。
 - **得分再次达成通知**：条件已入账后再次达成时默认静默（不重复计分）；仅当该条件 `renotify: true` 时，接口返回 `reAchieved`，前端弹「再次达成【…】」。`createAward` 与 `evalDeclarativeScores` 两处均以 `renotify === true` 为守卫。
 - 构建期校验：unlock 必填；pid 唯一（仅大小写不同告警）；label 缺失告警；`accessible==='lurking'` 搭配非 `true` 的 unlock 告警（无意义组合）；scores.id 题内唯一、desc 必填；unlock 引用的 pid 必须存在于注册表；unlock 条件的形状经 `validateConditionShape` 统一校验。
@@ -434,6 +433,7 @@ type Context = {
 | GET | `/api/me` | 当前用户摘要（username/admin/qq/通关数/总分） |
 | POST | `/api/change-password` | 凭旧密码改密 |
 | POST | `/api/change-qq` | 设置/修改 QQ |
+| POST | `/api/verify` | 核验 Turnstile 的主机名、操作和登录会话，签发验证 Cookie；不执行题目逻辑 |
 | POST | `/api/reset-progress` | 重置自己的游戏进度（仅回顾模式；清空 records/score_events/problem_state/game_storage，保留账号） |
 | GET | `/api/problems` | 题目列表：可见性、解锁条件逐项 met、canUnlock、我的得分/通过标记 |
 | POST | `/api/problems/:pid/unlock` | 服务端重估条件，全满足则持久化解锁 |
@@ -463,7 +463,7 @@ puzzle-framework/
 │   │   └── manifest.generated.ts  # 代码生成，请勿手改
 │   ├── domain/             # unlock.ts（条件求值+desc 生成）/ visibility.ts / sort.ts
 │   ├── routes/             # auth.ts（注册/登录/me/改密/QQ）/ game.ts（列表/解锁/详情/提交/事件/rank/记录）/ admin.ts（管理后台）/ file.ts（资产服务）
-│   ├── lib/                # jwt / password / auth 中间件 / config / state（UserState+GameStorage）/ pipeline（award 幂等）/ context / glot / turnstile / publish / playable
+│   ├── lib/                # jwt / password / auth 中间件 / config / state（UserState+GameStorage）/ pipeline（award 幂等）/ context / glot / turnstile / protection / publish / playable
 │   └── durable/            # RealtimeHub：单例 DO + WebSocket 广播（notice/rank），RPC publish
 ├── game/                   # 题目（每题一文件夹 + index.ts）
 ├── frontend/               # Vue 3 SPA（自 mijie 改造）

@@ -70,7 +70,6 @@ export default createPlugin({
 			return ctx.gameStorage.get<number>("GuessNumber.target");
 		});
 	},
-	captcha:true,
 	record:true,
 	inputs:true,
 });

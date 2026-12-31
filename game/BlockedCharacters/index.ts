@@ -73,7 +73,6 @@ export default createPlugin({
 			ctx.msg(`你在只得到 ${total}/4 的内容时，就成功复现出了原文！`);
 		return passed;
 	},
-	captcha:true,
 	record:true,
 	server:(app)=>{
 		app.on("refresh",(_,ctx)=>{

@@ -32,9 +32,9 @@
                     'opacity-100': password2.length && password2 != password
                 }">密码不匹配</span>
             </label>
-            <div id="cfTurnstile" class="cf-turnstile ml-2" data-action="register" v-show="show_turnstile"></div>
+            <TurnstileWidget ref="widget" action="register" @token="token = $event" />
             <button class="btn btn-accent mt-5" @click="register"
-                :disabled="loading || error.length || !username.length  || (qq.length > 0 && !/^[1-9]\d{4,10}$/.test(qq)) || !password.length || !password2.length || password != password2 || show_turnstile && token.length == 0">
+                :disabled="loading || error.length || !username.length  || (qq.length > 0 && !/^[1-9]\d{4,10}$/.test(qq)) || !password.length || !password2.length || password != password2 || token === null">
                 <span class="loading loading-dots loading-xs" v-if="loading"></span>
                 注册 
             </button>
@@ -49,7 +49,7 @@ import { ref, watch } from 'vue'
 import { api } from '@/tools/api'
 import { useRouter } from 'vue-router'
 import { user } from '@/tools/bus'
-import { getKeys } from '@/tools/keys'
+import TurnstileWidget from '@/components/TurnstileWidget.vue'
 import notificationManager from '@/tools/notification.js'
 const router = useRouter()
 const username = ref('')
@@ -57,24 +57,9 @@ const qq = ref('')
 const password = ref('')
 const password2 = ref('')
 const error = ref('')
-const token = ref('')
+const token = ref(null)
+const widget = ref(null)
 const loading = ref(false)
-const show_turnstile = ref(false)
-
-
-;(async () => {
-    const key = await getKeys();
-    if (!key.turnstile) return;
-    show_turnstile.value = true
-    await loader.wait();
-    turnstile.remove();
-    turnstile.render('#cfTurnstile', {
-        sitekey: key.turnstile,
-        callback: (tk) => {
-            token.value = tk;
-        }
-    });
-})();
 
 if (user.login.value) {
     notificationManager.add({
@@ -114,7 +99,7 @@ async function register() {
         router.push('/login')
     } catch (err) {
         console.log(err)
-        turnstile.reset()
+        widget.value?.render()
     } finally {
         loading.value = false
     }

@@ -20,7 +20,7 @@ class User {
         const token = localStorage.getItem("token")
         if (token) {
             try {
-                // JWT 仅含 { sub, admin }，不再内嵌进度
+                // JWT 提供账号和角色；进度另从 /api/me 获取。
                 const payload = JSON.parse(base64UrlDecode(token.split('.')[1]))
                 this.set('login', true)
                 this.set('username', payload.sub)
