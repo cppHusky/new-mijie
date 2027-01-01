@@ -161,6 +161,10 @@ export function validatePlugin(
         error(`scores[${s.id}] 的 secret 必须是布尔值`);
         return null;
       }
+      if (s.partial !== undefined && typeof s.partial !== 'boolean') {
+        error(`scores[${s.id}] 的 partial 必须是布尔值`);
+        return null;
+      }
       if (typeof s.points !== 'number' || !Number.isFinite(s.points)) {
         error(`scores[${s.id}] 的 points 必须是有限数字`);
         return null;

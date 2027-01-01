@@ -89,20 +89,41 @@ export type Unlock = true | UnlockCondition[];
 
 // —— 得分（四维度之四，与通关无关） ——
 
+export type AwardOptions = {
+  /** 仅 partial 条件有效：允许覆盖为更低的部分分（默认只增不减） */
+  force?: boolean;
+};
+
+export type ScoreWhenResult = {
+  /** partial 条件：当前累计已获得的部分分 */
+  score: number;
+  force?: boolean;
+};
+
 export type ScoreCondition = {
   id: string;
   /** 得分表中的描述，必填 */
   desc: string;
   /** 达成前将描述显示为 ???，分值仍可见。默认 false */
   secret?: boolean;
-  /** 可为负 */
+  /** 可为负；partial 时为该条件的满分上限 */
   points: number;
+  /**
+   * partial 为 true 时该条件允许反复上报累计部分分（通过 ctx.award(id, earned) 或 when 返回值），
+   * 默认只增不减；points 仍为该条件的满分上限，上报值会被限制在 0 与 points 之间。
+   */
+  partial?: boolean;
   /**
    * 声明式糖：每次提交/事件后由框架兜底评估（info.passed 为本次判定结果）。
    * 「通关即得」写为 `(ans, ctx, { passed }) => passed`。
+   * partial 条件可返回累计部分分（number）或 `{ score, force? }`；true 表示满分。
    * 省略时只能由题目代码通过 ctx.award(id) 显式触发（用于路线相关得分）。
    */
-  when?: (ans: any, ctx: Context, info: { passed: boolean }) => boolean | Promise<boolean>;
+  when?: (
+    ans: any,
+    ctx: Context,
+    info: { passed: boolean }
+  ) => boolean | number | ScoreWhenResult | Promise<boolean | number | ScoreWhenResult>;
   /** 已入账条件再次达成时是否发通知（不重复计分），默认 false（静默） */
   renotify?: boolean;
 };
@@ -141,8 +162,8 @@ export type Context = {
   msg: (str: string) => void;
   /** 重设题面内容 */
   content: (str: string) => void;
-  /** 得分原语：为玩家记一次 scores[id] 对应的分数（幂等，不可重复） */
-  award: (id: string) => void;
+  /** 得分原语：为玩家记一次 scores[id] 对应的分数（幂等，不可重复）；partial 条件第二参为累计部分分 */
+  award: (id: string, earned?: number, opts?: AwardOptions) => void;
   glot: (language: string, data: any) => Promise<GlotResult>;
   runCode: (code: string, language: string, stdin?: string) => Promise<GlotResult>;
   jwt: {

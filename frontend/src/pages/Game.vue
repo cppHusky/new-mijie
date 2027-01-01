@@ -52,10 +52,13 @@
                 <li v-for="s in scores" :key="s.id">
                     <a class="flex justify-between select-text" style="white-space: pre-wrap; word-break: break-all;">
                         <span>
-                            <font-awesome-icon :icon="['fas', s.achieved ? 'circle-check' : 'circle-xmark']" class="mr-2"
-                                :class="!s.achieved ? 'text-gray-500' : (s.points >= 0 ? 'text-success' : 'text-error')" />{{ s.desc }}
+                            <font-awesome-icon :icon="['fas', scoreIcon(s)]" class="mr-2"
+                                :class="scoreIconClass(s)" />{{ s.desc }}
                         </span>
-                        <span class="font-mono ml-3 shrink-0" :class="!s.achieved ? 'text-gray-500' : (s.points >= 0 ? 'text-success' : 'text-error')">
+                        <span class="font-mono ml-3 shrink-0" :class="scoreIconClass(s)" v-if="s.partial">
+                            {{ s.earned }} / {{ s.points }} 分
+                        </span>
+                        <span v-else class="font-mono ml-3 shrink-0" :class="scoreIconClass(s)">
                             {{ s.points > 0 ? '+' : '' }}{{ s.points }} 分
                         </span>
                     </a>
@@ -245,11 +248,32 @@ async function sleep(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-function markAchieved({ id, desc }) {
+function isFullScore(s) {
+    if (!s.partial) return s.achieved
+    return s.points >= 0 ? s.earned >= s.points : s.earned <= s.points
+}
+
+function scoreIcon(s) {
+    if (!s.achieved) return 'circle-xmark'
+    if (s.partial && !isFullScore(s)) return 'circle-half-stroke'
+    return 'circle-check'
+}
+
+function scoreIconClass(s) {
+    if (!s.achieved) return 'text-gray-500'
+    if (s.partial && !isFullScore(s)) return 'text-warning'
+    return s.points >= 0 ? 'text-success' : 'text-error'
+}
+
+function markAchieved({ id, desc, partial, earned }) {
     const score = scores.value.find(s => s.id === id)
-    if (score) {
+    if (!score) return
+    score.desc = desc
+    if (partial || score.partial) {
+        if (earned !== undefined) score.earned = earned
         score.achieved = true
-        score.desc = desc
+    } else {
+        score.achieved = true
     }
 }
 
@@ -260,11 +284,20 @@ function applyProgress({ passed: didPass, awarded, reAchieved }) {
         passed.value = true
     }
     for (const a of awarded || []) {
-        notificationManager.add({
-            message: `达成【${a.desc}】${a.points > 0 ? '+' : ''}${a.points} 分`,
-            type: a.points >= 0 ? 'success' : 'error',
-            time: 4000,
-        })
+        if (a.partial) {
+            const full = scores.value.find(s => s.id === a.id)?.points ?? 0
+            notificationManager.add({
+                message: `【${a.desc}】${a.points > 0 ? '+' : ''}${a.points} 分（${a.earned} / ${full}）`,
+                type: a.points >= 0 ? 'success' : 'error',
+                time: 4000,
+            })
+        } else {
+            notificationManager.add({
+                message: `达成【${a.desc}】${a.points > 0 ? '+' : ''}${a.points} 分`,
+                type: a.points >= 0 ? 'success' : 'error',
+                time: 4000,
+            })
+        }
         markAchieved(a)
         myScore.value += a.points
     }

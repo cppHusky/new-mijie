@@ -1,5 +1,5 @@
 import { SignJWT, jwtVerify } from 'jose';
-import type { Context, GameProcess, GameStorage } from '../types';
+import type { AwardOptions, Context, GameProcess, GameStorage } from '../types';
 import type { Env } from '../env';
 import { glot, runCode } from './glot';
 
@@ -10,7 +10,7 @@ export function buildContext(opts: {
   gameStorage: GameStorage;
   msg: (s: string) => void;
   content: (s: string) => void;
-  award: (id: string) => void;
+  award: (id: string, earned?: number, opts?: AwardOptions) => void;
 }): Context {
   const secret = new TextEncoder().encode(opts.env.JWT_SECRET);
   return {

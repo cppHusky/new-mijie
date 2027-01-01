@@ -9,6 +9,7 @@ import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome';
 import { 
     faRankingStar, faChartBar, faUser, faGear, faBarsStaggered, faRightFromBracket, faPuzzlePiece,
     faFileArrowDown, faCircleInfo, faCircleCheck, faTriangleExclamation, faCircleXmark,
+    faCircleHalfStroke,
     faAnglesDown, faArrowsRotate, faXmark, faAddressBook, faNoteSticky, faTrash, faChalkboard
 } from '@fortawesome/free-solid-svg-icons';
 
@@ -30,6 +31,7 @@ if (currentGame !== title) {
     faCircleCheck,
     faTriangleExclamation,
     faCircleXmark,
+    faCircleHalfStroke,
     faAnglesDown,
     faArrowsRotate,
     faXmark,

@@ -19,7 +19,7 @@ new-mijie 是一个在线解谜游戏/比赛的设计框架。
 
 本地开发时请同时留空 `TURNSTILE_KEY` 和 `TURNSTILE_SECRET`。
 
-**部署**时，请将所涉及的环境变量填写到 Cloudflare Workers 的 Settings/Runtime Variables and secrets 中。更多信息详见[文档](https://developers.cloudflare.com/workers/configuration/secrets/)。
+**部署**时，请将所涉及的环境变量填写到 Cloudflare Workers 的 Settings/Runtime Variables and secrets 中。更多信息详见[Cloudflare 文档](https://developers.cloudflare.com/workers/configuration/secrets/)。
 
 ### 环境变量配置 - Variables
 
@@ -140,7 +140,7 @@ pnpm deploy
 
 ### 题目列表
 
-题目列表展示了本游戏的所有题目，但非每个题目都会在一开始就显现出来。决定题目是否可以被玩家看到的内部变量是**可见性 `Visibility`**，它有以下三种情况：
+题目列表展示了本游戏的所有题目，但并非每个题目都会在一开始就显现出来。决定题目是否可以被玩家看到的内部变量是**可见性 `Visibility`**，它有以下三种情况：
 - 可见 `visible`：题目在题目列表中完整可见。
 - 幽灵 `ghost`：题目在题目列表中可见，但**除非玩家已经解锁本题**，否则玩家只能看到其 label 和 解锁条件，无法看到其标题。
 - 隐藏 `hidden`：题目在题目列表中不可见，玩家无法通过题目列表访问它。
@@ -157,7 +157,7 @@ pnpm deploy
 
 ### 通关要求
 
-**通关**意味着玩家达到了本题的通关要求。
+**通关**意味着玩家达到了本题的通关要求。一般来说，通关是推进游戏进度的首要方式。
 
 通关要求因题目而异：有些题目需要玩家输入特定内容，有些题目需要玩家通过交互，来达成指定的目标。还有些题目本身不可通关，此时自然无需设置通关要求。
 
@@ -457,7 +457,7 @@ api("refresh").then(data=>{
 - `gameProcess: GameProcess` 玩家的游戏进度（通关状况、分数等）；
 - `gameStorage: GameStorage` 玩家的游戏数据（很多题目都需要保存玩家的游戏数据）；
 - `pass: (str?: string) => void` 给出“通关”的判定，使玩家通过本关；
-- `award: (id: string) => void` 给出“得分”的判定，使玩家得到 `id` 相对应的分数。
+- `award: (id: string, earned?: number, opts?: { force?: boolean }) => void` 给出“得分”的判定，使玩家得到 `id` 相对应的分数。如果该条件使用部分分，则需通过 `earned` 表示玩家应得的部分分。
 
 前端通过执行 `api` 函数可以与后端进行通信，并使用后端的返回值，为前端定义好的引用赋值。这些引用可以在前端处被使用，这样就完成了前后端交互的过程。
 
@@ -585,7 +585,7 @@ async function get(){
 - `gameStorage: GameStorage` 玩家的游戏数据；
 - `msg: (str: string) => void` 在反馈框中为玩家提供的反馈信息；
 - `content: (str: string) => void` 重设题目内容；
-- `award: (id: string) => void` 给出“得分”的判定，使玩家得到 `id` 相对应的分数。
+- `award: (id: string, earned?: number, opts?: { force?: boolean }) => void` 给出“得分”的判定，使玩家得到 `id` 相对应的分数；若该条件声明了 `partial: true`，第二参为累计部分分。
 
 一例：[GuessNumber](./game/GuessNumber/index.ts)
 
@@ -658,8 +658,9 @@ async function get(){
 - `id: string` 本得分条件的 `id`，该 `id` 在所有题目范围内不可重复。
 - `desc: string` 本得分条件的描述，只能使用简单的字符串，不支持 Markdown。
 - `secret?: boolean` 设为 `true` 时，玩家在达成该得分条件前，都只能看到它的分值，却看不到描述。默认为 `false`。
-- `points: number` 本得分条件的分数，玩家在达成得分条件时就会得到相应的分数。这个分数也可以是负数。
-- `when?: (ans: any, ctx: Context, info: { passed: boolean }) => boolean | Promise<boolean>` 得分条件的逻辑实现；
+- `points: number` 本得分条件的分数，玩家在达成得分条件时就会得到相应的分数。这个分数也可以是负数。若声明了 `partial: true`，`points` 为该条件的满分分值。
+- `partial?: boolean` 设为 `true` 时，允许玩家获得部分分（上限为 `points`）。默认情况下，部分分是只增不减的；如果要强制覆盖原分数，可以使用选项 `{ force: true }`。默认为 `false`。
+- `when?: (ans: any, ctx: Context, info: { passed: boolean }) => boolean | number | { score: number; force?: boolean } | Promise<...>` 得分条件的逻辑实现。
 - `renotify?: boolean` 再次达到本得分条件时，是否为玩家发送通知，默认为 `false`。
 
 得分条件的逻辑可以在 `when` 中直接写明，前提是 `ans`、`ctx` 或 `info.passed` 足以表达这个逻辑。
@@ -717,6 +718,22 @@ async function get(){
         //其实用 ctx 再做一些处理也能表达，但不是很方便，不如直接和 server 代码放在一起
         {id:"CountLightsOut.allOn",desc:"把所有灯打开",points:15},
     ],
+```
+
+部分分（`partial: true`）：
+
+一例：[Water](./game/Water/index.ts)
+
+```ts
+    scores:[
+        {
+            id:"Water.6Turns",
+            desc:"每坚持 6 回合，得到 1 分",
+            points:10,
+            partial:true,
+        },
+    ],
+    // 后续更新分数时使用 ctx.award("Water.survival", state.turn / 6);
 ```
 
 ### `files`
