@@ -432,14 +432,10 @@ export default createPlugin({
 	},
 	scores:[
 		{
-			id:"Wind.30Turns",
-			desc:"坚持 30 回合",
-			points:5,
-		},
-		{
-			id:"Wind.60Turns",
-			desc:"坚持 60 回合",
-			points:5,
+			id:"Water.survival",
+			desc:"每坚持 6 回合，得到 1 分",
+			points:10,
+			partial:true,
 		},
 	],
 	inputs:false,
@@ -514,11 +510,8 @@ export default createPlugin({
 					die(state, "体力耗尽，你沉入了大海……", log, ctx);
 				}
 			}
-			if (!state.dead) {
-				if (state.turn === 30)
-					ctx.award("Wind.30Turns");
-				if (state.turn === 60)
-					ctx.award("Wind.60Turns");
+			if (!state.dead && state.turn >= 6 && state.turn % 6 === 0) {
+				ctx.award("Water.survival", state.turn / 6);
 			}
 			ctx.gameStorage.set("state", state);
 			return snapshot(state, log, cost);

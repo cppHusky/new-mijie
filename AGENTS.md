@@ -398,7 +398,7 @@ type Context = {
 - `users(id, username UNIQUE, password_hash, salt, qq?, admin, banned, hidden, remark?, total_points, passed_count, last_progress_at, created_at)`
   - `total_points / passed_count / last_progress_at` 为排行榜冗余字段；`last_progress_at` 仅在"有效提交"（题数或分数发生变化，无论增减）时更新。
 - `problem_state(username, pid, unlocked_at?, visited_at?, passed_at?, score, PK(username,pid))` —— 四维度的持久化载体。
-- `score_events(username, pid, score_id, points, awarded_at, PK(username,pid,score_id))` —— award 幂等的真理之源；只允许 `INSERT OR IGNORE`。
+- `score_events(username, pid, score_id, points, awarded_at, PK(username,pid,score_id))` —— 得分真理之源；非 partial 仅允许 `INSERT OR IGNORE`，partial 存当前累计部分分，默认仅允许升高（`force` 时可覆盖为更低值或 0）。
 - `game_storage(username, pid, key, value_json, PK(username,pid,key))`。
 - `records(id, username, pid, ans_json?, server, passed, gained_points, msg?, content?, created_at)` —— `gained_points` 为本次提交带来的分数变化（含负）。
 - `config(key PK, value)`；`notices(id, content, author, created_at)`。
@@ -410,7 +410,8 @@ type Context = {
 ## 9. 插件系统
 
 - `game/<folder>/index.ts` 默认导出 `createPlugin({...})`；`pnpm gen`（dev/test/deploy 自动触发）运行 `scripts/gen-manifest.mjs` 扫描 `game/`，生成 `src/plugins/manifest.generated.ts`（题目模块显式 import + `.md` 等文本资产内联为字符串表），wrangler 按普通模块打包。**新增/删除/重命名题目后无需手动操作**，但注意 wrangler dev 不会监听 `game/` 新目录，需重启 dev。
-- 配置面（最终）：`pid, name, label?, unlock(必填), accessible?(默认 'suspended'), description{before_solve, after_solve?, admin?}, scores?[{id, desc, secret?, points, when?, renotify?}], checker?/inputs?/server?, files?, record?, showPercent?`。
+- 配置面（最终）：`pid, name, label?, unlock(必填), accessible?(默认 'suspended'), description{before_solve, after_solve?, admin?}, scores?[{id, desc, secret?, points, partial?, when?, renotify?}], checker?/inputs?/server?, files?, record?, showPercent?`。
+- **部分分**：`partial: true` 的得分条件 `points` 为满分上限，`ctx.award(id, earned, { force? })` 或 `when` 返回数字 / `{score, force?}` 上报累计部分分；默认只增不减，`force` 可覆盖更低值，`0` 表示分数置为 0（保留 `score_events` 行）。落库到 `score_events.points` 当前值，记录/汇总只写入差值。
 - **得分描述可见性**：`secret: true` 时，题目详情接口按当前玩家的 `score_events` 判断是否返回真实描述，未达成时仅将 `desc` 替换为 `???`，保留 `id` 和 `points`。前端用 `awarded` / `reAchieved` 中的描述即时更新得分表。
 - **得分再次达成通知**：条件已入账后再次达成时默认静默（不重复计分）；仅当该条件 `renotify: true` 时，接口返回 `reAchieved`，前端弹「再次达成【…】」。`createAward` 与 `evalDeclarativeScores` 两处均以 `renotify === true` 为守卫。
 - 构建期校验：unlock 必填；pid 唯一（仅大小写不同告警）；label 缺失告警；`accessible==='lurking'` 搭配非 `true` 的 unlock 告警（无意义组合）；scores.id 题内唯一、desc 必填；unlock 引用的 pid 必须存在于注册表；unlock 条件的形状经 `validateConditionShape` 统一校验。

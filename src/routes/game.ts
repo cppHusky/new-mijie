@@ -11,7 +11,7 @@ import { evalCondition, evalUnlock } from '../domain/unlock';
 import { evalVisibility } from '../domain/visibility';
 import { gameWindowError, isReviewMode } from '../lib/config';
 import { loadUserState, loadGameStorage, unlockContextOf, type UserState } from '../lib/state';
-import { createAward, persistOutcome, type AwardedItem } from '../lib/pipeline';
+import { createAward, persistOutcome, type AwardedItem, type PendingAward } from '../lib/pipeline';
 import { buildContext } from '../lib/context';
 import { problemNotFound, requirePlayable, getPercent } from '../lib/playable';
 import { publish } from '../lib/publish';
@@ -163,7 +163,7 @@ app.get('/problem/:pid', async (c) => {
       .run();
   }
 
-  const awardedSet = await awardedIds(c.env.DB, username, pid);
+  const awardedMap = await awardedScores(c.env.DB, username, pid);
   const isAdmin = c.get('admin') >= 1;
 
   return c.json({
@@ -173,9 +173,18 @@ app.get('/problem/:pid', async (c) => {
     admin: isAdmin ? plugin.description.admin : undefined,
     files: plugin.files,
     inputs: plugin.inputs,
-    scores: (plugin.scores ?? []).map(({ id, desc, points, secret }) => {
-      const achieved = awardedSet.has(id);
-      return { id, desc: secret && !achieved ? '???' : desc, points, achieved };
+    scores: (plugin.scores ?? []).map(({ id, desc, points, secret, partial }) => {
+      const stored = awardedMap.get(id);
+      const achieved = stored !== undefined;
+      const isPartial = partial === true;
+      return {
+        id,
+        desc: secret && !achieved ? '???' : desc,
+        points,
+        partial: isPartial,
+        achieved,
+        earned: isPartial ? (stored ?? 0) : achieved ? points : 0,
+      };
     }),
     passed: state.gameProcess.passed.has(pid),
     myScore: state.gameProcess.scores.get(pid) ?? 0,
@@ -205,11 +214,12 @@ app.post('/problem/:pid', async (c) => {
   const username = c.get('username');
 
   const storage = await loadGameStorage(c.env.DB, username, pid);
-  const alreadyAwarded = await awardedIds(c.env.DB, username, pid);
-  const pending: AwardedItem[] = [];
+  const alreadyAwarded = await awardedScores(c.env.DB, username, pid);
+  const pending: PendingAward[] = [];
   const reAchieved: AwardedItem[] = [];
   let msg = '';
   let content = '';
+  const award = createAward(plugin, alreadyAwarded, pending, reAchieved);
   const ctx: Context = buildContext({
     env: c.env,
     username,
@@ -217,7 +227,7 @@ app.post('/problem/:pid', async (c) => {
     gameStorage: storage,
     msg: (s) => (msg += s + '\n'),
     content: (s) => (content += s),
-    award: createAward(plugin, alreadyAwarded, pending, reAchieved),
+    award,
   });
 
   let passed: boolean;
@@ -228,7 +238,7 @@ app.post('/problem/:pid', async (c) => {
     return c.text('checker error, please contact admin', 500);
   }
 
-  await evalDeclarativeScores(plugin, ans, ctx, passed, alreadyAwarded, pending, reAchieved);
+  await evalDeclarativeScores(plugin, ans, ctx, passed, pending, award);
 
   const result = await persistOutcome({
     db: c.env.DB,
@@ -250,8 +260,8 @@ app.post('/problem/:pid', async (c) => {
     passed,
     msg: msg || undefined,
     content: content || undefined,
-    awarded: result.awarded.map(({ id, desc, points }) => ({ id, desc, points })),
-    reAchieved: reAchieved.map(({ id, desc, points }) => ({ id, desc, points })),
+    awarded: result.awarded.map(serializeAward),
+    reAchieved: reAchieved.map(serializeAward),
     after_solve: result.newlyPassed ? plugin.description.after_solve : undefined,
     percent:
       isReviewMode(c.env) || plugin.showPercent === false
@@ -282,12 +292,13 @@ app.post('/problem/:pid/server', async (c) => {
   }
   const username = c.get('username');
   const storage = await loadGameStorage(c.env.DB, username, pid);
-  const alreadyAwarded = await awardedIds(c.env.DB, username, pid);
-  const pending: AwardedItem[] = [];
+  const alreadyAwarded = await awardedScores(c.env.DB, username, pid);
+  const pending: PendingAward[] = [];
   const reAchieved: AwardedItem[] = [];
   let passed: boolean | undefined;
   let message = '';
   let content = '';
+  const award = createAward(plugin, alreadyAwarded, pending, reAchieved);
   const base = buildContext({
     env: c.env,
     username,
@@ -295,7 +306,7 @@ app.post('/problem/:pid/server', async (c) => {
     gameStorage: storage,
     msg: (s) => (message += s + '\n'),
     content: (s) => (content += s),
-    award: createAward(plugin, alreadyAwarded, pending, reAchieved),
+    award,
   });
   const { msg: _msg, content: _content, ...baseRest } = base;
   const sctx: ServerContext = {
@@ -324,7 +335,7 @@ app.post('/problem/:pid/server', async (c) => {
   }
 
   // 声明式兜底评估（server 事件以 data 作为 ans）
-  await evalDeclarativeScores(plugin, data, base, passed === true, alreadyAwarded, pending, reAchieved);
+  await evalDeclarativeScores(plugin, data, base, passed === true, pending, award);
 
   const judged = passed !== undefined;
   const result = await persistOutcome({
@@ -348,8 +359,8 @@ app.post('/problem/:pid/server', async (c) => {
     passed: judged ? passed : undefined,
     msg: message || undefined,
     content: content || undefined,
-    awarded: result.awarded.map(({ id, desc, points }) => ({ id, desc, points })),
-    reAchieved: reAchieved.map(({ id, desc, points }) => ({ id, desc, points })),
+    awarded: result.awarded.map(serializeAward),
+    reAchieved: reAchieved.map(serializeAward),
     after_solve: result.newlyPassed ? plugin.description.after_solve : undefined,
     percent:
       judged && !isReviewMode(c.env) && plugin.showPercent !== false
@@ -485,36 +496,51 @@ app.get('/notice', async (c) => {
 
 // —— 内部工具 ——
 
-async function awardedIds(db: D1Database, username: string, pid: string): Promise<Set<string>> {
+async function awardedScores(db: D1Database, username: string, pid: string): Promise<Map<string, number>> {
   const rows = await db
-    .prepare('SELECT score_id FROM score_events WHERE username = ? AND pid = ?')
+    .prepare('SELECT score_id, points FROM score_events WHERE username = ? AND pid = ?')
     .bind(username, pid)
-    .all<{ score_id: string }>();
-  return new Set((rows.results ?? []).map((r) => r.score_id));
+    .all<{ score_id: string; points: number }>();
+  return new Map((rows.results ?? []).map((r) => [r.score_id, r.points]));
 }
 
-/** 声明式糖：每次提交/事件后兜底评估 scores[].when；已入账条件再次达成且 renotify 为 true 时登记 reAchieved（不重复计分） */
+/** 返回给前端的得分项 */
+function serializeAward(a: AwardedItem) {
+  return {
+    id: a.id,
+    desc: a.desc,
+    points: a.points,
+    ...(a.partial ? { partial: true, earned: a.earned } : {}),
+  };
+}
+
+/** 声明式糖：每次提交/事件后兜底评估 scores[].when（通过 award 统一处理幂等 / partial / renotify） */
 async function evalDeclarativeScores(
   plugin: RegisteredPlugin,
   ans: unknown,
   ctx: Context,
   passed: boolean,
-  alreadyAwarded: ReadonlySet<string>,
-  pending: AwardedItem[],
-  reAchieved: AwardedItem[]
+  pending: PendingAward[],
+  award: (id: string, earned?: number, opts?: { force?: boolean }) => void
 ): Promise<void> {
   for (const s of plugin.scores ?? []) {
     if (!s.when) continue;
     if (pending.some((p) => p.id === s.id)) continue;
     try {
-      if (await s.when(ans, ctx, { passed })) {
-        if (alreadyAwarded.has(s.id)) {
-          if (s.renotify === true && !reAchieved.some((r) => r.id === s.id)) {
-            reAchieved.push({ id: s.id, desc: s.desc, points: s.points });
+      const r = await s.when(ans, ctx, { passed });
+      if (s.partial === true) {
+        if (r === false || r === null || r === undefined) continue;
+        if (typeof r === 'number') {
+          award(s.id, r);
+        } else if (typeof r === 'object') {
+          if (typeof r.score === 'number') {
+            award(s.id, r.score, { force: r.force === true });
           }
-        } else {
-          pending.push({ id: s.id, desc: s.desc, points: s.points });
+        } else if (r) {
+          award(s.id);
         }
+      } else if (r) {
+        award(s.id);
       }
     } catch (e) {
       console.error(`[scores] ${plugin.pid} 条件 ${s.id} 评估异常：`, e);
