@@ -16,7 +16,7 @@ const TEXT_EXTS = new Set(['.md', '.vue', '.css', '.svg', '.json', '.txt', '.htm
 const MAX_SIZE = 256 * 1024;
 
 // 会被内联为 base64 的二进制资产（小附件，如音频/图片；更大的请放 R2）
-const BINARY_EXTS = new Set(['.mp3', '.wav', '.ogg', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.pdf', '.zip']);
+const BINARY_EXTS = new Set(['.mp3', '.wav', '.ogg', '.aac', '.m4a', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.pdf', '.zip']);
 const MAX_BINARY_SIZE = 512 * 1024;
 
 const folders = fs.existsSync(GAME_DIR)

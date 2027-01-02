@@ -29,6 +29,8 @@ const CONTENT_TYPES: Record<string, string> = {
   mp3: 'audio/mpeg',
   wav: 'audio/wav',
   ogg: 'audio/ogg',
+  aac: 'audio/aac',
+  m4a: 'audio/mp4',
 };
 
 /** include/exclude 白名单（minimatch，沿袭 mijie checkAllowedFiles 语义） */
