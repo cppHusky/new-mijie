@@ -2,7 +2,7 @@
     <dialog ref="dialog" class="modal" aria-labelledby="verify-title" @cancel.prevent="challenge.cancel()">
         <div class="modal-box max-w-sm p-5 text-left">
             <h2 id="verify-title" class="text-lg font-bold">人机验证</h2>
-            <p class="mt-2 text-sm">验证通过后将自动继续，无需重复操作。</p>
+            <p class="mt-2 text-sm">请完成人机验证以继续</p>
             <p v-if="error" role="alert" class="mt-4 text-sm text-error">{{ error }}</p>
             <TurnstileWidget v-else :sitekey="challenge.sitekey" :action="`game_${challenge.scope}`"
                 :c-data="challenge.cData" @token="onToken" />
